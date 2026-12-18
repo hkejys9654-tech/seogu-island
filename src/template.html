@@ -320,7 +320,7 @@ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const REALON=false;// real.html 을 만들 때만 true 로 바뀜(실사풍 그리기 층)
 
 /* ---------- renderer ---------- */
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:!REALON,powerPreference:REALON?"high-performance":"low-power"});
+const renderer=new THREE.WebGLRenderer({antialias:REALON?realQ0()===0:true,alpha:!REALON,powerPreference:REALON?"high-performance":"low-power"});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
 renderer.setSize(innerWidth,innerHeight);
 $("stage").appendChild(renderer.domElement);

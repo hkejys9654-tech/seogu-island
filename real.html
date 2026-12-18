@@ -338,7 +338,7 @@ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const REALON=true;// real.html 을 만들 때만 true 로 바뀜(실사풍 그리기 층)
 
 /* ---------- renderer ---------- */
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:!REALON,powerPreference:REALON?"high-performance":"low-power"});
+const renderer=new THREE.WebGLRenderer({antialias:REALON?realQ0()===0:true,alpha:!REALON,powerPreference:REALON?"high-performance":"low-power"});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
 renderer.setSize(innerWidth,innerHeight);
 $("stage").appendChild(renderer.domElement);
@@ -1634,9 +1634,14 @@ const WU=Object.assign({tD:{value:null},tN:{value:TX.waterN},tZ:{value:TX.noise}
         refl=skyCol(normalize(rd),0.,0.);
         #endif
         vec3 body=mix(vec3(.07,.50,.47),vec3(.008,.085,.17),1.-exp(-dm*.9))*1.25*dim;body+=vec3(0.,.035,.03)*max(dot(n,sunD),0.)*dim;
-        vec4 fq=texture2D(tZ,wp.xz*.16+vec2(t*.01,0.));float fz=fq.r,fz2=texture2D(tZ,wp.xz*.7).g;
+        vec4 fq=texture2D(tZ,wp.xz*.16+vec2(t*.01,0.));float fz=fq.r;
+        #ifdef WFULL
+        float fz2=texture2D(tZ,wp.xz*.7).g,fpat=texture2D(tZ,wp.xz*.037+.6).b;
+        #else
+        float fz2=fq.g,fpat=fq.b;
+        #endif
         vec3 col=mix(body,refl,F);vec3 Hh=normalize(sunD+V);col+=glow*pow(max(dot(n,Hh),0.),480.)*30.*disk;
-        float foam=smoothstep(.11,.0,dm-fz*.07)*(.5+.6*fz2)+smoothstep(.72,1.,sin(dm*20.-t*1.3+fz*7.))*smoothstep(.7,.08,dm)*.3*fz2*step(.012,dm);foam*=mix(.2,1.,smoothstep(.3,.62,fq.a));foam=clamp(foam,0.,1.);
+        float foam=smoothstep(.11,.0,dm-fz*.07)*(.5+.6*fz2)+smoothstep(.72,1.,sin(dm*20.-t*1.3+fz*7.))*smoothstep(.7,.08,dm)*.3*fz2*step(.012,dm);foam*=mix(.2,1.,smoothstep(.3,.62,fpat));foam=clamp(foam,0.,1.);
         col=mix(col,vec3(1.75)*dim,foam);float al=clamp(1.-exp(-dm*2.4),0.,1.);al=max(max(al,F),foam);if(d<=0.)al=0.;
         col=mix(col,fogC,smoothstep(fogNF.x,fogNF.y,dist));
         gl_FragColor=vec4(col,al);
@@ -1717,7 +1722,7 @@ function fitShadow(force){const size=PHN?1024:2048;if(!sun.castShadow)return;if(
   let cx,cz,half;if(walking){cx=player.root.position.x;cz=player.root.position.z;half=24;}else{cx=rig.tx;cz=rig.tz;half=Math.min(92,Math.max(26,rig.dist*.62));cx=Math.max(-40,Math.min(24,cx));cz=Math.max(-36,Math.min(26,cz));if(half>60){cx=-9;cz=-6;}}
   const tx=half*2/size*8;cx=Math.round(cx/tx)*tx;cz=Math.round(cz/tx)*tx;const key=cx+"/"+cz+"/"+half;
   if(key!==shKey||force){shKey=key;const c=sun.shadow.camera;c.left=-half;c.right=half;c.top=half;c.bottom=-half;c.near=10;c.far=330;c.updateProjectionMatrix();sun.target.position.set(cx,0,cz);sun.position.copy(SU.sunD.value).multiplyScalar(170).add(sun.target.position);sun.shadow.bias=-.0004;sun.shadow.normalBias=half/size*2.2+.012;renderer.shadowMap.needsUpdate=true;}
-  renderer.shadowMap.autoUpdate=false;if(++shN%(Q===2?(walking?1:2):PHN?(walking?3:4):(walking?2:3))===0)renderer.shadowMap.needsUpdate=true;}// 그림자는 몇 장에 한 번만 다시 그림
+  renderer.shadowMap.autoUpdate=false;if(++shN%(Q===2?(walking?1:2):PHN?(walking?3:4):(walking?2:rig.dist>80?5:3))===0)renderer.shadowMap.needsUpdate=true;}// 그림자는 몇 장에 한 번만 다시 그림
 /* ---------- 후처리(높음 단계): 구석 그늘 · 빛 번짐 · 색 다듬기 · 계단 현상 줄이기 ---------- */
 const fsS=new THREE.Scene(),fsC=new THREE.OrthographicCamera(-1,1,1,-1,0,1),fsQ=new THREE.Mesh(new THREE.PlaneGeometry(2,2));fsQ.frustumCulled=false;fsS.add(fsQ);
 const VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,fm=(fs,u)=>new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:fs,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false});
@@ -1739,23 +1744,25 @@ const mFin=fm(`varying vec2 vUv;uniform sampler2D tC,tA,tB,tDepth;uniform float 
   void main(){vec3 c=texture2D(tC,vUv).rgb;if(texture2D(tDepth,vUv).x<.99999)c*=mix(1.,texture2D(tA,vUv).r,.88*fx);c+=texture2D(tB,vUv).rgb*.5*fx;c*=expo;c=mix(c,c*vec3(.45,.8,.95),under);
     c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=clamp(c,0.,1.);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.1);c=mix(c,c*c*(3.-2.*c),.2);c=pow(c,vec3(1./2.2));vec2 q=vUv-.5;c*=1.-dot(q,q)*.26;gl_FragColor=vec4(c,1.);}`,
   {tC:{value:null},tA:{value:null},tB:{value:null},tDepth:{value:null},expo:{value:.78},under:{value:0},fx:{value:1}});
-const mFx=fm(`varying vec2 vUv;uniform sampler2D tC;uniform vec2 px;float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
+const mFx=fm(`varying vec2 vUv;uniform sampler2D tC;uniform vec2 px;uniform float gr,under;float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
   void main(){vec3 m=texture2D(tC,vUv).rgb;float a=L(texture2D(tC,vUv+vec2(-1.,-1.)*px).rgb),b=L(texture2D(tC,vUv+vec2(1.,-1.)*px).rgb),c=L(texture2D(tC,vUv+vec2(-1.,1.)*px).rgb),d=L(texture2D(tC,vUv+vec2(1.,1.)*px).rgb),e=L(m);
     float mn=min(e,min(min(a,b),min(c,d))),mx=max(e,max(max(a,b),max(c,d)));vec2 dr=vec2(-((a+b)-(c+d)),((a+c)-(b+d)));float rc=1./(min(abs(dr.x),abs(dr.y))+max((a+b+c+d)*.03125,.0078125));dr=clamp(dr*rc,-8.,8.)*px;
-    vec3 r1=.5*(texture2D(tC,vUv+dr*(1./3.-.5)).rgb+texture2D(tC,vUv+dr*(2./3.-.5)).rgb),r2=r1*.5+.25*(texture2D(tC,vUv-dr*.5).rgb+texture2D(tC,vUv+dr*.5).rgb);float lb=L(r2);gl_FragColor=vec4((lb<mn||lb>mx)?r1:r2,1.);}`,{tC:{value:null},px:{value:new THREE.Vector2()}});
+    vec3 r1=.5*(texture2D(tC,vUv+dr*(1./3.-.5)).rgb+texture2D(tC,vUv+dr*(2./3.-.5)).rgb),r2=r1*.5+.25*(texture2D(tC,vUv-dr*.5).rgb+texture2D(tC,vUv+dr*.5).rgb);float lb=L(r2);vec3 o=(lb<mn||lb>mx)?r1:r2;
+    if(gr>.5){o=mix(o,o*vec3(.62,.88,.97),under);float l=dot(o,vec3(.2126,.7152,.0722));o=mix(vec3(l),o,1.4);vec2 q=vUv-.5;o*=1.-dot(q,q)*.2;}gl_FragColor=vec4(o,1.);}`,{tC:{value:null},px:{value:new THREE.Vector2()},gr:{value:0},under:{value:0}});
 function mkRT(w,h,o){return new THREE.WebGLRenderTarget(Math.max(2,w),Math.max(2,h),Object.assign({type:THREE.HalfFloatType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false},o||{}));}
 function buildRT(){[rt,rtA,rtA2,rtB1,rtB2,rtL,rtR].forEach(t=>t&&t.dispose());rt=rtA=rtA2=rtB1=rtB2=rtL=rtR=null;const v=renderer.getDrawingBufferSize(new THREE.Vector2());PW=v.x;PH=v.y;if(Q<1)return;
+  if(Q===1){rtL=mkRT(PW,PH,{type:THREE.UnsignedByteType,depthBuffer:true});rtL.texture.encoding=THREE.sRGBEncoding;mFx.uniforms.tC.value=rtL.texture;mFx.uniforms.px.value.set(1/PW,1/PH);return;}// 보통 단계: 화면 한 장에 바로 그리고 계단 현상만 다듬음
   rt=mkRT(PW,PH,{depthBuffer:true});rt.depthTexture=new THREE.DepthTexture(PW,PH,THREE.UnsignedIntType);const hw=PW>>1,hh=PH>>1,full=Q===2,sz=(w,h)=>full?mkRT(w,h):mkRT(2,2);rtA=sz(hw,hh);rtA2=sz(hw,hh);rtB1=sz(PW>>2,PH>>2);rtB2=sz(PW>>2,PH>>2);rtL=mkRT(PW,PH,{type:THREE.UnsignedByteType});rtR=full?mkRT(hw,hh,{depthBuffer:true}):mkRT(2,2);
   PU.tDepth.value=rt.depthTexture;mAO.uniforms.res.value.set(hw,hh);mBl.uniforms.res.value.set(hw,hh);mBl.uniforms.tA.value=rtA.texture;mBr.uniforms.tC.value=rt.texture;mBr.uniforms.px.value.set(1/PW,1/PH);
   mFin.uniforms.tC.value=rt.texture;mFin.uniforms.tA.value=rtA2.texture;mFin.uniforms.tB.value=rtB1.texture;mFin.uniforms.tDepth.value=rt.depthTexture;mFx.uniforms.tC.value=rtL.texture;mFx.uniforms.px.value.set(1/PW,1/PH);WU.tR.value=rtR.texture;}
 /* ---------- 단계 적용 ---------- */
-let expo=.78,isUnder=false,wasPost=null,resK=1;const DPR=()=>Math.min(devicePixelRatio||1,Q?1.25:1.5)*resK;
+let expo=.78,isUnder=false,wasHdr=null,resK=1;const EXK=()=>Q===2?1:Q===1?.99:.72;const DPR=()=>Math.min(devicePixelRatio||1,Q?1.25:1.5)*resK;
 function touchAll(){scene.traverse(o=>{const m=o.material;if(m){if(Array.isArray(m))m.forEach(k=>k.needsUpdate=true);else m.needsUpdate=true;}});}
-function applyQ(){const post=Q>=1;renderer.setPixelRatio(DPR());renderer.setSize(innerWidth,innerHeight);
-  if(post){renderer.toneMapping=THREE.NoToneMapping;renderer.outputEncoding=THREE.LinearEncoding;}else{renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEncoding=THREE.sRGBEncoding;}
-  renderer.toneMappingExposure=expo*(post?1:.72);buildRT();mFin.uniforms.fx.value=Q===2?1:0;
+function applyQ(){const hdr=Q===2;renderer.setPixelRatio(DPR());renderer.setSize(innerWidth,innerHeight);
+  if(hdr){renderer.toneMapping=THREE.NoToneMapping;renderer.outputEncoding=THREE.LinearEncoding;}else{renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEncoding=THREE.sRGBEncoding;}
+  renderer.toneMappingExposure=expo*EXK();buildRT();mFin.uniforms.fx.value=1;mFx.uniforms.gr.value=hdr?0:1;
   const full=Q===2;if(!!R.seaMat.defines.WFULL!==full){if(full)R.seaMat.defines.WFULL="";else delete R.seaMat.defines.WFULL;R.seaMat.needsUpdate=true;}
-  if(post!==wasPost){wasPost=post;touchAll();}// 그리기 방식이 바뀔 때만 재질을 다시 준비
+  if(hdr!==wasHdr){wasHdr=hdr;touchAll();}// 그리기 방식이 바뀔 때만 재질을 다시 준비
   if(!envRT&&!PHN)bakeEnv();shKey="";}
 R.resize=function(){if(Q>=1)buildRT();};
 /* 처음에 몇 장을 실제로 그려 걸린 시간을 재고 단계를 정함(화면을 다 그릴 때까지 기다려서 재므로 정확함) */
@@ -1763,14 +1770,14 @@ let draw=null;
 function bench(n){const gl=renderer.getContext(),px=new Uint8Array(4),t=performance.now();for(let i=0;i<n;i++){draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);}return (performance.now()-t)/n;}
 function autoTier(){if(forced)return;const log=[];draw();draw();draw();let c=bench(4);log.push(Q+":"+c.toFixed(1));
   if(!PHN&&c<12.5){Q=2;applyQ();draw();draw();const c2=bench(4);log.push("2:"+c2.toFixed(1));if(c2>20){Q=1;applyQ();}else c=c2;}
-  while(c>30&&resK>.62){const k=resK;resK=Math.max(.6,resK*.82);applyQ();draw();c=bench(3);log.push("x"+resK.toFixed(2)+":"+c.toFixed(1));if(resK===k)break;}// 그래도 느리면 화면을 조금 덜 선명하게
-  if(c>48){sun.castShadow=false;touchAll();log.push("noshadow");}
+  while(c>25&&resK>.62){const k=resK;resK=Math.max(.6,resK*.82);applyQ();draw();c=bench(3);log.push("x"+resK.toFixed(2)+":"+c.toFixed(1));if(resK===k)break;}// 그래도 느리면 화면을 조금 덜 선명하게
+  if(c>36){sun.castShadow=false;touchAll();log.push("noshadow");}
   R.benchLog=log.join(" ");}
-/* 쓰는 도중 계속 버벅이면(1초에 23장 아래가 3.5초 이어지면) 한 단계씩 낮춤. 다시 올리지는 않음 */
+/* 쓰는 도중 계속 버벅이면(1초에 27장 아래가 3.5초 이어지면) 한 단계씩 낮춤. 다시 올리지는 않음 */
 const WQ={n:0,t0:0};
 function stepDown(){if(Q===2){Q=1;applyQ();}else if(resK>.62){resK=Math.max(.6,resK*.82);applyQ();}else if(sun.castShadow){sun.castShadow=false;touchAll();}}
 R.watch=function(raw,t){if(forced)return;// 주소에 ?q= 로 단계를 정하면 자동 조절을 끔(시험용)
-  if(raw>.3||!WQ.t0){WQ.t0=t+(WQ.t0?1500:6000);WQ.n=0;return;}if(t<WQ.t0)return;WQ.n++;const el=t-WQ.t0;if(el<3500)return;const fps=WQ.n/el*1000;WQ.n=0;WQ.t0=t+3000;if(fps<23)stepDown();};
+  if(raw>.3||!WQ.t0){WQ.t0=t+(WQ.t0?1500:6000);WQ.n=0;return;}if(t<WQ.t0)return;WQ.n++;const el=t-WQ.t0;if(el<3500)return;const fps=WQ.n/el*1000;WQ.n=0;WQ.t0=t+3000;if(fps<27)stepDown();};
 /* ---------- 시각에 따른 하늘·빛 ---------- */
 const C3=(a,b,c,k)=>new V3(a,b,c).multiplyScalar(k===undefined?1:k);let lastSkyKey="";
 R.sky=function(p){const n=p.night||0,wN=Math.min(1,Math.max(0,(n-.55)/.45)),wT=Math.min(1,n/.55)*(1-wN),wD=1-wN-wT,mix3=(d,t,q)=>d.clone().multiplyScalar(wD).addScaledVector(t,wT).addScaledVector(q,wN);
@@ -1778,11 +1785,11 @@ R.sky=function(p){const n=p.night||0,wN=Math.min(1,Math.max(0,(n-.55)/.45)),wT=M
   SU.zen.value.copy(mix3(C3(.085,.26,.62),C3(.10,.17,.44),C3(.006,.012,.04)));SU.hor.value.copy(mix3(C3(.5,.68,.88),C3(.98,.55,.3),C3(.03,.05,.12)));
   SU.glow.value.set(sc.r,sc.g,sc.b).multiplyScalar(wD*1+wT*1.25+wN*.35);SU.cloudL.value.copy(mix3(C3(1.2,1.16,1.08),C3(1.25,.78,.55),C3(.09,.11,.19)));SU.cloudD.value.copy(mix3(C3(.62,.68,.78),C3(.42,.36,.5),C3(.03,.04,.08)));SU.disk.value=1-wN*.75;
   sun.color.copy(sc);sun.intensity=2.7*wD+2.4*wT+.8*wN;hemi.color.copy(lin(p.hs));hemi.groundColor.copy(lin(p.hg));hemi.intensity=.62*wD+.5*wT+.3*wN;
-  expo=.74*wD+.84*wT+1.3*wN;renderer.toneMappingExposure=expo*(Q>=1?1:.72);mFin.uniforms.expo.value=expo;WU.dim.value=wD+.62*wT+.12*wN;
+  expo=.74*wD+.84*wT+1.3*wN;renderer.toneMappingExposure=expo*EXK();mFin.uniforms.expo.value=expo;WU.dim.value=wD+.62*wT+.12*wN;
   {const f=SU.hor.value;airFog.color.setRGB(f.x*.95,f.y*.95,f.z*.95);waterFog.color.convertSRGBToLinear();}
   if(glass)glass.emissiveIntensity=n*2.6;
   const key=[wD.toFixed(2),wT.toFixed(2),sd.x.toFixed(2),sd.y.toFixed(2)].join();if(key!==lastSkyKey){lastSkyKey=key;bakeEnv();}shKey="";};
-R.under=function(u){isUnder=u;WU.under.value=u?1:0;mFin.uniforms.under.value=u?1:0;sky.visible=!u;R.deep.visible=u;};
+R.under=function(u){isUnder=u;WU.under.value=u?1:0;mFin.uniforms.under.value=mFx.uniforms.under.value=u?1:0;sky.visible=!u;R.deep.visible=u;};
 /* ---------- 한 장 그리기 ---------- */
 let fN=0,inited=false,rN=0;const rc=new THREE.PerspectiveCamera(),fwd=new V3(),lastCam=new THREE.Matrix4();
 let fpsT=0,fpsE=0;
@@ -1792,13 +1799,14 @@ draw=function(){const ts=performance.now()/1000;WU.t.value=reduce?0:ts;SU.ct.val
   if(TUFT.length){const on=walking&&Q>0&&!isUnder,px=camera.position.x,pz=camera.position.z;for(const m of TUFT)m.visible=on&&Math.hypot(m.userData.c[0]-px,m.userData.c[1]-pz)<(Q>1?46:34);}
   if(Q<1){renderer.setRenderTarget(null);renderer.render(scene,camera);return;}
   const v=renderer.getDrawingBufferSize(new THREE.Vector2());if(v.x!==PW||v.y!==PH)buildRT();WU.res.value.set(PW,PH);
-  const doR=Q===2&&!isUnder&&camera.position.y>SEA_Y+.2;WU.useR.value=doR?1:0;
+  if(Q===1){renderer.setRenderTarget(rtL);renderer.clear();renderer.render(scene,camera);pass(mFx,null);return;}
+  const doR=!isUnder&&camera.position.y>SEA_Y+.2;WU.useR.value=doR?1:0;
   const moved=!lastCam.equals(camera.matrixWorld);lastCam.copy(camera.matrixWorld);
   if(doR&&(moved||++rN%3===0)){rc.copy(camera);rc.layers.set(1);camera.getWorldDirection(fwd);rc.position.set(camera.position.x,2*SEA_Y-camera.position.y,camera.position.z);rc.up.set(0,1,0);rc.lookAt(rc.position.x+fwd.x,rc.position.y-fwd.y,rc.position.z+fwd.z);rc.updateMatrixWorld();
     const tv=TUFT.map(m=>m.visible);TUFT.forEach(m=>m.visible=false);R.sea.visible=false;sky.position.copy(rc.position);const nu=renderer.shadowMap.needsUpdate;renderer.shadowMap.needsUpdate=false;
     renderer.setRenderTarget(rtR);renderer.clear();renderer.render(scene,rc);renderer.shadowMap.needsUpdate=nu;R.sea.visible=true;TUFT.forEach((m,i)=>m.visible=tv[i]);sky.position.copy(camera.position);}
   renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,camera);
-  if(Q===2){PU.P.value.copy(camera.projectionMatrix);PU.Pi.value.copy(camera.projectionMatrixInverse);pass(mAO,rtA);pass(mBl,rtA2);pass(mBr,rtB1);
+  {PU.P.value.copy(camera.projectionMatrix);PU.Pi.value.copy(camera.projectionMatrixInverse);pass(mAO,rtA);pass(mBl,rtA2);pass(mBr,rtB1);
     for(let i=0;i<2;i++){mGa.uniforms.tC.value=rtB1.texture;mGa.uniforms.dir.value.set((1+i)/(PW>>2),0);pass(mGa,rtB2);mGa.uniforms.tC.value=rtB2.texture;mGa.uniforms.dir.value.set(0,(1+i)/(PH>>2));pass(mGa,rtB1);}}
   pass(mFin,rtL);pass(mFx,null);};
 R.render=function(){{const n=performance.now();if(fpsT){const d=n-fpsT;if(d<300)fpsE=fpsE?fpsE*.95+(1000/d)*.05:1000/d;}fpsT=n;}
