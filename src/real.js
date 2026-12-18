@@ -49,13 +49,11 @@ function landH(x,z){const h=landH0(x,z);return h<-1.3?h+(wn(x,z,9)-.5)*.7*sm(-1.
 R.landH=landH;
 R.landY=function(x,z){if(onBridge(x,z))return 1.01;if(onPier(x,z))return PIER.top;const h=landH0(x,z);if(h>.9+1e-3)return h;if(h>=.9-1e-6)return groundAt(x,z);return h>SEA_Y-.5?h:null;};
 /* ---------- 하늘 ---------- */
-const SU={sunD:{value:new V3(-.6,.62,.4).normalize()},zen:{value:new V3(.085,.26,.62)},hor:{value:new V3(.5,.68,.88)},glow:{value:new V3(1,.85,.6)},cloudL:{value:new V3(1.2,1.16,1.08)},cloudD:{value:new V3(.62,.68,.78)},disk:{value:1},ct:{value:0}};
-const SKY_GL=`uniform vec3 sunD,zen,hor,glow,cloudL,cloudD;uniform float disk,ct;
-float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float n21(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n21(p);p=p*2.03+7.1;a*=.5;}return s;}
+const SU={tSk:{value:TX.noise},sunD:{value:new V3(-.6,.62,.4).normalize()},zen:{value:new V3(.085,.26,.62)},hor:{value:new V3(.5,.68,.88)},glow:{value:new V3(1,.85,.6)},cloudL:{value:new V3(1.2,1.16,1.08)},cloudD:{value:new V3(.62,.68,.78)},disk:{value:1},ct:{value:0}};
+const SKY_GL=`uniform vec3 sunD,zen,hor,glow,cloudL,cloudD;uniform float disk,ct;uniform sampler2D tSk;
+float fb(vec2 p){return texture2D(tSk,p*.115).r*.62+texture2D(tSk,p*.31+.37).g*.38;}
 vec3 skyCol(vec3 d,float dk,float cl){float h=max(d.y,0.);vec3 c=mix(hor,zen,pow(h,.46));float cs=max(dot(d,sunD),0.);c+=glow*(pow(cs,5.)*.22+pow(cs,48.)*.55);c+=glow*smoothstep(.99955,.9998,cs)*26.*dk;
-  if(cl>.5&&d.y>.015){vec2 p=d.xz/(d.y+.09)*1.25+vec2(3.+ct,1.);float k=smoothstep(.5,.78,fb(p)),sh=fb(p+sunD.xz*.35);c=mix(c,mix(cloudD,cloudL,smoothstep(.62,.3,sh)),k*smoothstep(.015,.16,d.y)*.86);}
+  if(cl>.5&&d.y>.015){vec2 p=d.xz/(d.y+.09)*1.25+vec2(3.+ct,1.);float k=smoothstep(.52,.72,fb(p)),sh=fb(p+sunD.xz*.35);c=mix(c,mix(cloudD,cloudL,smoothstep(.62,.3,sh)),k*smoothstep(.015,.16,d.y)*.86);}
   return mix(c,mix(hor*.86,hor*.25,smoothstep(0.,-.35,d.y)),step(d.y,0.));}`;
 function skyMat(dk){return new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,uniforms:Object.assign({dk:{value:dk}},SU),
   vertexShader:`varying vec3 vd;void main(){vd=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -208,6 +206,11 @@ if(Q){const N=128,c=mkc(N),a=mkc(N),x=c.getContext("2d"),y=a.getContext("2d"),Rn
     const s=.7+rr();d.position.set(x,.88,z);d.rotation.y=rr()*6.283;d.scale.set(s,s*(.7+rr()*.7),s);d.updateMatrix();cl.m.push(d.matrix.clone());const mac=.72+.5*wn(x,z,11);cl.c.push(mac*(.62+rr()*.2),mac*(.7+rr()*.18),mac*.5);made++;}
   cells.forEach(cl=>{const im=new THREE.InstancedMesh(tg,tm,cl.m.length);cl.m.forEach((m,i)=>im.setMatrixAt(i,m));im.instanceColor=new THREE.BufferAttribute(new Float32Array(cl.c),3);im.receiveShadow=true;im.castShadow=false;im.frustumCulled=false;im.visible=false;im.userData.rl=1;im.userData.linI=1;im.userData.c=[cl.x,cl.z];scene.add(im);TUFT.push(im);});}
 /* ---------- 빛·그림자 ---------- */
+{const c=THREE.ShaderChunk.shadowmap_pars_fragment,i=c.indexOf("#if defined( SHADOWMAP_TYPE_PCF )"),j=c.indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )");// 보통·가벼움 단계: 그림자 가장자리 계산을 17번에서 5번으로 줄임
+  if(i>0&&j>i)THREE.ShaderChunk.shadowmap_pars_fragment=c.slice(0,i)+`#if defined( SHADOWMAP_TYPE_PCF )
+			vec2 ts = vec2( 1.0 ) / shadowMapSize * shadowRadius * .75;
+			shadow = ( texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z ) * 2.0 + texture2DCompare( shadowMap, shadowCoord.xy + vec2( ts.x, ts.y * .4 ), shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy + vec2( - ts.x * .4, ts.y ), shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy + vec2( - ts.x, - ts.y * .4 ), shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy + vec2( ts.x * .4, - ts.y ), shadowCoord.z ) ) * ( 1.0 / 6.0 );
+		`+c.slice(j);}
 scene.add(sun.target);sun.castShadow=true;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;sun.shadow.radius=2;
 let shN=0,shKey="";
 function fitShadow(force){const size=Q?2048:1024;if(!sun.castShadow)return;if(sun.shadow.mapSize.x!==size){sun.shadow.mapSize.set(size,size);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
@@ -247,7 +250,7 @@ function buildRT(){[rt,rtA,rtA2,rtB1,rtB2,rtL,rtR].forEach(t=>t&&t.dispose());rt
   mFin.uniforms.tC.value=rt.texture;mFin.uniforms.tA.value=rtA2.texture;mFin.uniforms.tB.value=rtB1.texture;mFin.uniforms.tDepth.value=rt.depthTexture;mFx.uniforms.tC.value=rtL.texture;mFx.uniforms.px.value.set(1/PW,1/PH);WU.tR.value=rtR.texture;}
 /* ---------- 단계 적용 ---------- */
 let expo=.78,isUnder=false,wasPost=null,wasSoft=null;const DPR=()=>Math.min(devicePixelRatio||1,Q?1.25:1.5);
-function applyQ(){const post=Q>=1,soft=Q>=1;renderer.setPixelRatio(DPR());renderer.setSize(innerWidth,innerHeight);
+function applyQ(){const post=Q>=1,soft=Q>=2;renderer.setPixelRatio(DPR());renderer.setSize(innerWidth,innerHeight);
   if(post){renderer.toneMapping=THREE.NoToneMapping;renderer.outputEncoding=THREE.LinearEncoding;}else{renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputEncoding=THREE.sRGBEncoding;}
   renderer.shadowMap.type=soft?THREE.PCFSoftShadowMap:THREE.PCFShadowMap;renderer.toneMappingExposure=expo*(post?1:.72);buildRT();mFin.uniforms.fx.value=Q===2?1:0;
   if(post!==wasPost||soft!==wasSoft){wasPost=post;wasSoft=soft;scene.traverse(o=>{const m=o.material;if(m){if(Array.isArray(m))m.forEach(k=>k.needsUpdate=true);else m.needsUpdate=true;}});}
@@ -256,7 +259,7 @@ R.resize=function(){if(Q>=1)buildRT();};
 /* 기기 속도에 맞추기: 버벅이면(1초에 23장 아래) 한 단계 낮추고, 여유가 넉넉하면(55장 넘게) 한 단계 올려 봄. 올렸다가 느려지면 되돌리고 더는 올리지 않음 */
 const WQ={n:0,t0:0,sub:0,trial:0,lock:forced?1:0};
 function stepDown(){WQ.lock=1;if(Q>0){Q--;applyQ();}else if(WQ.sub<2){WQ.sub++;if(WQ.sub===1){renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.1));renderer.setSize(innerWidth,innerHeight);}else{sun.castShadow=false;scene.traverse(o=>{if(o.material&&!Array.isArray(o.material))o.material.needsUpdate=true;});}}}
-R.watch=function(raw,t){if(forced==="high")return;
+R.watch=function(raw,t){if(forced)return;// 주소에 ?q= 로 단계를 정하면 자동 조절을 끔(시험용)
   if(raw>.3){WQ.slow=(WQ.slow||0)+1;if(WQ.slow>=4&&!document.hidden){WQ.slow=0;stepDown();}WQ.t0=t+1500;WQ.n=0;return;}WQ.slow=0;// 한 장에 0.3초 넘게 걸리는 일이 이어지면 바로 낮춤
   if(!WQ.t0){WQ.t0=t+5000;WQ.n=0;return;}if(t<WQ.t0)return;WQ.n++;const el=t-WQ.t0;if(el<3500)return;const fps=WQ.n/el*1000;WQ.n=0;WQ.t0=t+2500;
   if(WQ.trial){WQ.trial=0;if(fps<40){Q--;WQ.lock=1;applyQ();}return;}
@@ -293,5 +296,5 @@ R.render=function(){{const n=performance.now();if(fpsT){const d=n-fpsT;if(d<300)
   if(Q===2){pass(mAO,rtA);pass(mBl,rtA2);pass(mBr,rtB1);
   for(let i=0;i<2;i++){mGa.uniforms.tC.value=rtB1.texture;mGa.uniforms.dir.value.set((1+i)/(PW>>2),0);pass(mGa,rtB2);mGa.uniforms.tC.value=rtB2.texture;mGa.uniforms.dir.value.set(0,(1+i)/(PH>>2));pass(mGa,rtB1);}}
   pass(mFin,rtL);pass(mFx,null);};
-R.q=()=>Q;R.ms=Math.round(performance.now()-T0);R.stat=()=>({tier:Q,fps:Math.round(fpsE),init:R.ms,lock:WQ.lock,sub:WQ.sub,px:renderer.getPixelRatio(),w:PW,h:PH});window.__real=R;
+R.q=()=>Q;R.ms=Math.round(performance.now()-T0);R.stat=()=>({tier:Q,fps:Math.round(fpsE),init:R.ms,lock:WQ.lock,sub:WQ.sub,px:renderer.getPixelRatio(),w:PW,h:PH});R.ev=c=>eval(c);window.__real=R;
 return R;})();
