@@ -351,7 +351,7 @@ const mats={};
 const M=(c,o={})=>{const k=c+JSON.stringify(o);return mats[k]||(mats[k]=REALON?realMat(c,o):new THREE.MeshLambertMaterial(Object.assign({color:c,flatShading:true},o)));};
 const B=new THREE.BoxGeometry(1,1,1);
 function box(w,h,d,c,x,y,z,parent,ry){const m=new THREE.Mesh(B,M(c));m.scale.set(w,h,d);m.position.set(x,y,z);if(ry)m.rotation.y=ry;(parent||scene).add(m);return m;}
-function roof(w,h,d,c,x,y,z,parent,ry){const g=new THREE.ConeGeometry(0.75,1,4);const m=new THREE.Mesh(g,M(c,REALON?{_roof:1}:{}));m.rotation.y=Math.PI/4+(ry||0);m.scale.set(w,h,d);m.position.set(x,y,z);(parent||scene).add(m);return m;}
+function roof(w,h,d,c,x,y,z,parent,ry){const g=REALON?realFlat(new THREE.ConeGeometry(0.75,1,4)):new THREE.ConeGeometry(0.75,1,4);const m=new THREE.Mesh(g,M(c,REALON?{_roof:1}:{}));m.rotation.y=Math.PI/4+(ry||0);m.scale.set(w,h,d);m.position.set(x,y,z);(parent||scene).add(m);return m;}
 function cyl(rt,rb,h,c,x,y,z,parent,seg){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8),M(c));m.position.set(x,y,z);(parent||scene).add(m);return m;}
 /* 창문: 낮에는 하늘색 유리, 밤에는 노란 불빛. 건물마다 모아 두었다가 한 덩어리로 합쳐 그립니다 */
 const WIN=new THREE.MeshLambertMaterial({color:0x9fd0e6,emissive:0xffc45e,emissiveIntensity:0}),WINS=[];
