@@ -334,9 +334,10 @@ const N=PROJECTS.length,HALL_I=N;// 앱 수, 서구청 카드 번호
 const $=id=>document.getElementById(id);
 $("loadImg").src=HAEON.wave;$("brandImg").src=HAEON.wave;
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const REALON=false;// real.html 을 만들 때만 true 로 바뀜(실사풍 그리기 층)
 
 /* ---------- renderer ---------- */
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"low-power"});
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:!REALON,powerPreference:REALON?"high-performance":"low-power"});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
 renderer.setSize(innerWidth,innerHeight);
 $("stage").appendChild(renderer.domElement);
@@ -347,10 +348,10 @@ const hemi=new THREE.HemisphereLight(0xffffff,0x8fb98a,0.85);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff1dc,0.75);sun.position.set(30,50,20);scene.add(sun);
 
 const mats={};
-const M=(c,o={})=>{const k=c+JSON.stringify(o);return mats[k]||(mats[k]=new THREE.MeshLambertMaterial(Object.assign({color:c,flatShading:true},o)));};
+const M=(c,o={})=>{const k=c+JSON.stringify(o);return mats[k]||(mats[k]=REALON?realMat(c,o):new THREE.MeshLambertMaterial(Object.assign({color:c,flatShading:true},o)));};
 const B=new THREE.BoxGeometry(1,1,1);
 function box(w,h,d,c,x,y,z,parent,ry){const m=new THREE.Mesh(B,M(c));m.scale.set(w,h,d);m.position.set(x,y,z);if(ry)m.rotation.y=ry;(parent||scene).add(m);return m;}
-function roof(w,h,d,c,x,y,z,parent,ry){const g=new THREE.ConeGeometry(0.75,1,4);const m=new THREE.Mesh(g,M(c));m.rotation.y=Math.PI/4+(ry||0);m.scale.set(w,h,d);m.position.set(x,y,z);(parent||scene).add(m);return m;}
+function roof(w,h,d,c,x,y,z,parent,ry){const g=new THREE.ConeGeometry(0.75,1,4);const m=new THREE.Mesh(g,M(c,REALON?{_roof:1}:{}));m.rotation.y=Math.PI/4+(ry||0);m.scale.set(w,h,d);m.position.set(x,y,z);(parent||scene).add(m);return m;}
 function cyl(rt,rb,h,c,x,y,z,parent,seg){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8),M(c));m.position.set(x,y,z);(parent||scene).add(m);return m;}
 /* 창문: 낮에는 하늘색 유리, 밤에는 노란 불빛. 건물마다 모아 두었다가 한 덩어리로 합쳐 그립니다 */
 const WIN=new THREE.MeshLambertMaterial({color:0x9fd0e6,emissive:0xffc45e,emissiveIntensity:0}),WINS=[];
@@ -363,7 +364,7 @@ const IA=34,IB=17;
 function coastK(t){return 1+.05*Math.cos(2*t+1.2)+.06*Math.sin(3*t+.6)+.04*Math.sin(5*t+2.1)+.025*Math.sin(8*t+.3);}
 function rhoAt(x,z){return Math.hypot(x/IA,z/IB)/coastK(Math.atan2(z/IB,x/IA));}// 1 = 해안선
 function islandShape(f){const s=new THREE.Shape();for(let i=0;i<=120;i++){const a=i/120*Math.PI*2,k=coastK(a)*f,x=Math.cos(a)*IA*k,z=Math.sin(a)*IB*k;i?s.lineTo(x,-z):s.moveTo(x,-z);}return s;}
-function slab(f,depth,top,mat){const g=new THREE.ExtrudeGeometry(islandShape(f),{depth,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mat);m.position.y=top-depth;scene.add(m);return m;}
+function slab(f,depth,top,mat){const g=new THREE.ExtrudeGeometry(islandShape(f),{depth,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mat);m.position.y=top-depth;if(REALON)m.visible=false;scene.add(m);return m;}
 const SEA_Y=-.6,SEABED=-5.6,seaU={value:0};
 // 파도: 그래픽 처리 쪽(셰이더)에서 물결 높이를 계산해 가볍게 출렁이게 함
 const seaMat=new THREE.MeshLambertMaterial({color:0x56b9d8,side:THREE.DoubleSide});
@@ -371,7 +372,7 @@ const seaMat=new THREE.MeshLambertMaterial({color:0x56b9d8,side:THREE.DoubleSide
 seaMat.onBeforeCompile=sh=>{sh.uniforms.uTime=seaU;sh.vertexShader='uniform float uTime;\nfloat wv(vec2 p){return sin(p.x*.21+uTime*1.1)+sin(p.y*.27-uTime*.9)+.6*sin((p.x+p.y)*.43+uTime*1.7);}\n'+sh.vertexShader
   .replace('#include <beginnormal_vertex>','float sd0=length(position.xy);float amp=.12*smoothstep(170.,60.,sd0);float e=.35;float h0=wv(position.xy);\nvec3 objectNormal=normalize(vec3(-amp*(wv(position.xy+vec2(e,0.))-h0)/e*2.2,-amp*(wv(position.xy+vec2(0.,e))-h0)/e*2.2,1.));')
   .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.z+=amp*h0;');};
-const sea=new THREE.Mesh(new THREE.PlaneGeometry(800,800,96,96),seaMat);sea.rotation.x=-Math.PI/2;sea.position.y=SEA_Y;scene.add(sea);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(800,800,96,96),seaMat);sea.rotation.x=-Math.PI/2;sea.position.y=SEA_Y;scene.add(sea);if(REALON)sea.visible=false;
 
 const foam=slab(1.07,.02,-.55,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55}));
 slab(1,6.1,.35,M(0xf1dfae));   // sand (바다 바닥까지)
@@ -435,17 +436,17 @@ LAMP_AT.forEach(([x,z])=>{const l=new THREE.Group();l.position.set(x,3.02,z);sce
 
 /* ---------- 작은 섬 땅 + 다리(정미니: 나무다리, 저스티스: 중세 돌다리) ---------- */
 function blobShape(I,f){const s=new THREE.Shape();for(let i=0;i<=72;i++){const a=i/72*Math.PI*2,r=Rk(I,a)*f,x=I.x+Math.cos(a)*r,z=I.z+Math.sin(a)*r;i?s.lineTo(x,-z):s.moveTo(x,-z);}return s;}
-function slabS(shape,depth,top,mat){const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mat);m.position.y=top-depth;scene.add(m);return m;}
+function slabS(shape,depth,top,mat){const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:1});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mat);m.position.y=top-depth;if(REALON)m.visible=false;scene.add(m);return m;}
 ISLES.forEach(I=>{if(I===DC)return;slabS(blobShape(I,1.12),.02,-.55,foam.material);slabS(blobShape(I,1),6.1,.35,M(0xf1dfae));slabS(blobShape(I,.9),1.2,.9,M(0x84c46a));});
 {const RS=[0,.3,.5,.6,.66,.72,.78,.84,.9,.96,1.02,1.1,1.2,1.32,1.47],NA=72,pos=[],col=[],idx=[],dry=new THREE.Color(0xf1dca6),wet=new THREE.Color(0xd8bd84),deep=new THREE.Color(0xc4ab7a),cc=new THREE.Color();
   RS.forEach(ri=>{const h=beachH(ri);for(let k=0;k<NA;k++){const a=k/NA*Math.PI*2,R=Rk(DC,a)*ri;pos.push(DC.x+Math.cos(a)*R,h,DC.z+Math.sin(a)*R);
     if(h>.2)cc.copy(dry);else if(h>-.9)cc.copy(dry).lerp(wet,(.2-h)/1.1);else cc.copy(wet).lerp(deep,Math.min(1,(-.9-h)/2));col.push(cc.r,cc.g,cc.b);}});
   for(let i=0;i<RS.length-1;i++)for(let k=0;k<NA;k++){const a=i*NA+k,b=i*NA+(k+1)%NA,c=a+NA,d=b+NA;idx.push(a,b,c,b,d,c);}
   const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true})));
+  {const bm=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));bm.visible=!REALON;scene.add(bm);}
   // 물가 하얀 물결 띠
   const sh=new THREE.Shape(),hole=new THREE.Path();for(let k=0;k<=72;k++){const a=k/72*Math.PI*2,R1=Rk(DC,a)*1.0,R0=Rk(DC,a)*.925;k?sh.lineTo(DC.x+Math.cos(a)*R1,-(DC.z+Math.sin(a)*R1)):sh.moveTo(DC.x+Math.cos(a)*R1,-(DC.z+Math.sin(a)*R1));k?hole.lineTo(DC.x+Math.cos(a)*R0,-(DC.z+Math.sin(a)*R0)):hole.moveTo(DC.x+Math.cos(a)*R0,-(DC.z+Math.sin(a)*R0));}
-  sh.holes.push(hole);const fg=new THREE.ShapeGeometry(sh,1);fg.rotateX(-Math.PI/2);const fm=new THREE.Mesh(fg,foam.material);fm.position.y=SEA_Y+.03;scene.add(fm);}
+  sh.holes.push(hole);const fg=new THREE.ShapeGeometry(sh,1);fg.rotateX(-Math.PI/2);const fm=new THREE.Mesh(fg,foam.material);fm.position.y=SEA_Y+.03;fm.visible=!REALON;scene.add(fm);}
 cyl(2.2,2.2,.1,0xe9dcc0,FJ.x+Math.sin(FB.ry)*3.4,.9,FJ.z+Math.cos(FB.ry)*3.4,null,20);// 후지필름 아일랜드 광장
 // 저스티스 아일랜드 가운데 돌 광장
 cyl(6.2,6.2,.1,0xd8d2c6,JC.x,.9,JC.z,null,32);
@@ -879,7 +880,7 @@ ZONES.forEach((z,i)=>{const g=new THREE.Group();g.position.set(z.x,0.9,z.z);g.ro
 /* ---------- trees (instanced), 오름 & scenery ---------- */
 let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const OREUM=[[-23.5,5,2.5],[-14,-8.6,3.1],[5.5,9.4,3.4],[25.2,-6.7,2.3]];// 제주 오름 같은 낮은 언덕
-OREUM.forEach(([x,z,r])=>{cyl(r*.36,r,r*.62,0x7aba62,x,.9+r*.31,z,null,12);cyl(r*.3,r*.3,.06,0x5f9a4c,x,.9+r*.62+.02,z,null,12);});
+if(!REALON)OREUM.forEach(([x,z,r])=>{cyl(r*.36,r,r*.62,0x7aba62,x,.9+r*.31,z,null,12);cyl(r*.3,r*.3,.06,0x5f9a4c,x,.9+r*.62+.02,z,null,12);});
 function clearSpot(x,z){if(rhoAt(x,z)>.88)return false;
   {const dx=x-HX,dz=z-HZ,al=dx*Math.sin(.08)+dz*Math.cos(.08),ac=Math.abs(dx*Math.cos(.08)-dz*Math.sin(.08));if(al>3&&al<36&&ac<3.5+al*.3)return false;}// 첫 장면 시야를 가리는 나무 빼기
   if(x>HX-6&&x<HX+6&&z>HZ-6.5&&z<HZ+5)return false;
@@ -898,15 +899,15 @@ const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15,0.2,1,6),M(
 const leaves=new THREE.InstancedMesh(new THREE.ConeGeometry(0.9,2,7),M(0x4f9a4a),TREE.length);
 const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),one=new THREE.Vector3();
 TREE.forEach(([x,z,s],i)=>{m4.compose(new THREE.Vector3(x,1.1*s,z),q,one.set(s,s,s));trunks.setMatrixAt(i,m4);m4.compose(new THREE.Vector3(x,2.4*s,z),q,one.set(s,s,s));leaves.setMatrixAt(i,m4);leaves.setColorAt&&leaves.setColorAt(i,new THREE.Color([0x4f9a4a,0x5daa52,0x468f43][i%3]));});
-scene.add(trunks,leaves);
+scene.add(trunks,leaves);if(REALON)trunks.visible=leaves.visible=false;
 // rocks, boat, clouds
-[[46,-4],[-37,-10],[1,-21],[-16,18]].forEach(([x,z],i)=>{const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1.2+i*0.3,0),M(0xa9a59b));r.position.set(x,-0.2,z);scene.add(r);});
+if(!REALON)[[46,-4],[-37,-10],[1,-21],[-16,18]].forEach(([x,z],i)=>{const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1.2+i*0.3,0),M(0xa9a59b));r.position.set(x,-0.2,z);scene.add(r);});
 const boat=new THREE.Group();box(2.6,0.6,1,0xffffff,0,0,0,boat);box(1,0.7,0.8,0xff7a21,-0.3,0.6,0,boat);cyl(0.05,0.05,2,0x8a6a4a,0.5,1.1,0,boat,5);{const Q=PIER;boat.position.set(Q.B.x-Q.dx*3+Q.sx*2.5,-0.3,Q.B.z-Q.dz*3+Q.sz*2.5);boat.rotation.y=-Math.atan2(Q.dz,Q.dx);}scene.add(boat);
 // 흰 돛단배
 const sail=new THREE.Group();{box(3,.62,1.2,0xffffff,0,0,0,sail);box(3.02,.12,1.22,0x3b82c4,0,.12,0,sail);box(.7,.4,.6,0xfffdf5,-.6,.48,0,sail);cyl(.05,.05,3.4,0x8a6a4a,.35,1.95,0,sail,5);
   const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(1.5,0);sh.lineTo(0,2.7);sh.lineTo(0,0);const sm=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshLambertMaterial({color:0xfffaf0,side:THREE.DoubleSide}));sm.position.set(.42,.6,0);sail.add(sm);
   box(.36,.22,.02,0xff7a21,.55,3.55,0,sail);const Q=PIER;sail.position.set(Q.B.x-Q.dx*6.5-Q.sx*2.6,-0.3,Q.B.z-Q.dz*6.5-Q.sz*2.6);sail.rotation.y=-Math.atan2(Q.dz,Q.dx)+Math.PI;scene.add(sail);}
-const clouds=[];for(let i=0;i<6;i++){const c=new THREE.Group();for(let k=0;k<3;k++){const p=new THREE.Mesh(new THREE.IcosahedronGeometry(1.4+k*0.35,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,transparent:true,opacity:.92}));p.position.set(k*1.8-1.8,(k%2)*0.4,0);c.add(p);}c.position.set(-80+i*20,20+(i%3)*3,-48-((i*23)%30));scene.add(c);clouds.push(c);}// 섬 뒤쪽(북쪽) 하늘
+const clouds=[];for(let i=0;i<6;i++){const c=new THREE.Group();for(let k=0;k<3;k++){const p=new THREE.Mesh(new THREE.IcosahedronGeometry(1.4+k*0.35,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,transparent:true,opacity:.92}));p.position.set(k*1.8-1.8,(k%2)*0.4,0);c.add(p);}c.position.set(-80+i*20,20+(i%3)*3,-48-((i*23)%30));if(REALON)c.visible=false;scene.add(c);clouds.push(c);}// 섬 뒤쪽(북쪽) 하늘
 // 처음 장면에서 뚫고 내려오는 구름층
 const introClouds=new THREE.Group(),introMat=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,transparent:true,opacity:.95,side:THREE.DoubleSide,fog:false});
 const ICO=[3,4.2,5.4].map(s=>new THREE.IcosahedronGeometry(s,1));
@@ -994,7 +995,7 @@ function collide(p,r,y,fly){y=y||0;
   {const dx=p.x-2,dz=p.z+12,d=Math.hypot(dx,dz),lim=84;if(d>lim){p.x=2+dx/d*lim;p.z=-12+dz/d*lim;}}return;// 바다로도 나갈 수 있음(헤엄·날기), 너무 멀리는 못 감
   if(!walkable(p.x,p.z)){const rh=rhoAt(p.x,p.z),c=[[p.x*.86/rh,p.z*.86/rh]];ISLES.forEach(I=>{const dx=p.x-I.x,dz=p.z-I.z,dd=Math.hypot(dx,dz)||1,rr=Rk(I,Math.atan2(dz,dx))*.84;c.push([I.x+dx/dd*Math.min(dd,rr),I.z+dz/dd*Math.min(dd,rr)]);});BRIDGES.forEach(Br=>{const b=bridgeDist(Br,p.x,p.z);if(b.t>0&&b.t<1){const k=.75/(b.d||1);c.push([b.px+(p.x-b.px)*k,b.pz+(p.z-b.pz)*k]);}});let best=c[0],bd=1e9;c.forEach(q=>{const d=Math.hypot(q[0]-p.x,q[1]-p.z);if(d<bd){bd=d;best=q;}});p.x=best[0];p.z=best[1];}
 }
-function landY(x,z){if(onBridge(x,z))return 1.01;if(onPier(x,z))return PIER.top;const r=rhoAt(x,z);if(r<=.93)return groundAt(x,z);for(const I of ISLES){const ri=rhoI(I,x,z);if(I===DC){if(ri<=.6)return groundAt(x,z);if(ri<1.47){const h=beachH(ri);return h>SEA_Y-.5?h:null;}continue;}if(ri<=.9)return groundAt(x,z);if(ri<=1)return .35;}return r<=1?.35:null;}// 다비치는 얕은 물까지 걸어 들어갈 수 있음// 바다면 null
+function landY(x,z){if(REALON)return REAL.landY(x,z);if(onBridge(x,z))return 1.01;if(onPier(x,z))return PIER.top;const r=rhoAt(x,z);if(r<=.93)return groundAt(x,z);for(const I of ISLES){const ri=rhoI(I,x,z);if(I===DC){if(ri<=.6)return groundAt(x,z);if(ri<1.47){const h=beachH(ri);return h>SEA_Y-.5?h:null;}continue;}if(ri<=.9)return groundAt(x,z);if(ri<=1)return .35;}return r<=1?.35:null;}// 다비치는 얕은 물까지 걸어 들어갈 수 있음// 바다면 null
 function roofAt(x,z,y){let b=-1e9;for(const o of OBST){if(!o.top||y<o.top-.45||o.top<=b)continue;const sr=o.sr||o.r*.9;if((x-o.x)*(x-o.x)+(z-o.z)*(z-o.z)<sr*sr)b=o.top;}for(const q of RECTS)if(q.top&&y>=q.top-.45&&q.top>b&&x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1)b=q.top;return b;}
 function camBlocked(x,y,z){for(const b of RECTS)if(y<b.h&&x>b.x0-.3&&x<b.x1+.3&&z>b.z0-.3&&z<b.z1+.3)return true;for(const o of OBST)if(y<o.h&&Math.hypot(x-o.x,z-o.z)<o.r+.3)return true;return false;}
 /* ---------- 다비치 아일랜드 해변: 파스텔 줄무늬 파라솔 + 선베드 ---------- */
@@ -1066,7 +1067,7 @@ function fadeGeo(pts,inner){const n=pts.length,pos=[0,0,0],col=[1,1,1,1],idx=[];
   for(let k=0;k<n;k++){const a=1+k,b=1+(k+1)%n,c=1+n+k,d=1+n+(k+1)%n;idx.push(0,b,a,a,b,d,a,d,c);}
   const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,4));g.setIndex(idx);return g;}
 const shRound=new THREE.InstancedMesh(fadeGeo(Array.from({length:12},(_,k)=>[Math.cos(k*Math.PI/6),Math.sin(k*Math.PI/6)]),.5),SHM,SH_ROUND.length),shRect=new THREE.InstancedMesh(fadeGeo([[1,1],[-1,1],[-1,-1],[1,-1]],.8),SHM,SH_RECT.length);
-shRound.frustumCulled=shRect.frustumCulled=false;scene.add(shRound,shRect);
+shRound.frustumCulled=shRect.frustumCulled=false;scene.add(shRound,shRect);if(REALON)shRound.visible=shRect.visible=false;
 /* 해 방향에 맞춰 그림자를 다시 놓음: 해가 낮을수록(아침·노을) 길어짐 */
 function layShadows(p){const hl=Math.hypot(p.sx,p.sz)||1,ux=-p.sx/hl,uz=-p.sz/hl,per=Math.min(1.5,hl/p.sy),SY=.972,qy=new THREE.Quaternion(),ax=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),sc=new THREE.Vector3(),m=new THREE.Matrix4();
   SH_ROUND.forEach(([x,z,r,h],i)=>{const off=Math.min(h*per,2.8);qy.setFromAxisAngle(ax,Math.atan2(ux,uz));m.compose(pos.set(x+ux*off/2,SY,z+uz*off/2),qy,sc.set(r*1.15,1,r*1.15+off/2));shRound.setMatrixAt(i,m);});
@@ -1493,12 +1494,13 @@ function applySky(){const p=SKY.now();SKY.cur=p;SKY.css(p);
   airFog.color.setHex(p.fog);waterFog.color.setHex(p.water);hemi.color.setHex(p.hs);hemi.groundColor.setHex(p.hg);hemi.intensity=p.hi;sun.color.setHex(p.sc);sun.intensity=p.si;sun.position.set(p.sx,p.sy,p.sz);
   WIN.emissiveIntensity=p.night;front.material.emissiveIntensity=p.night*.9;HALO.opacity=p.night*.75;HALOS.forEach(s=>s.visible=p.night>.02);foam.material.color.setHex(p.foam);seaMat.color.setHex(p.sea);
   starMat.opacity=p.star;moonMat.opacity=p.star;skyDome.visible=p.star>.02;layShadows(p);
+  if(REALON)REAL.sky(p);
   if(wasUnder)renderer.setClearColor(waterFog.color,1);}
 applySky();setInterval(()=>{applySky();requestRender();},60000);
 function startTween(fast){tweening=true;idleUntil=performance.now()+(fast?400:1600);requestRender();}
 /* 느린 기기 보호: 몇 초 동안 계속 버벅이면(1초에 23장 아래) 그림자를 끄고 화면 선명도를 한 단계씩 낮춤. 다시 올리지는 않음 */
 const QUAL={n:0,step:0,t0:0,off:/[?&]q=high/.test(location.search)};
-function watchSpeed(raw,t){if(QUAL.off||QUAL.step>1)return;if(!QUAL.t0||raw>.3){QUAL.t0=t+(QUAL.t0?0:6000);QUAL.n=0;return;}if(t<QUAL.t0)return;QUAL.n++;
+function watchSpeed(raw,t){if(REALON){REAL.watch(raw,t);return;}if(QUAL.off||QUAL.step>1)return;if(!QUAL.t0||raw>.3){QUAL.t0=t+(QUAL.t0?0:6000);QUAL.n=0;return;}if(t<QUAL.t0)return;QUAL.n++;
   if(t-QUAL.t0>=4000){if(QUAL.n<92){QUAL.step++;shRound.visible=shRect.visible=false;renderer.setPixelRatio(Math.min(devicePixelRatio||1,QUAL.step>1?1:1.25));renderer.setSize(innerWidth,innerHeight);QUAL.t0=t+3000;}else QUAL.t0=t;QUAL.n=0;}}
 function frame(t){
   rafId=0;const raw=lastT?(t-lastT)/1000:.016,dt=Math.min(.05,raw),s=t/1000;lastT=t;let moving=false;watchSpeed(raw,t);
@@ -1516,10 +1518,10 @@ function frame(t){
     zoneBy.bell.group.userData.glows.forEach((h,i)=>{h.material.opacity=0.35+0.45*(0.5+0.5*Math.sin(s*3+i));});zoneBy.seoguon.group.userData.ring.rotation.z=s*.6;JC.statue.userData.beam.rotation.z=Math.sin(s*.9)*.06;{const g=zoneBy.bus.group.userData,b=g.bus;g.busA+=dt*.32;b.position.x=Math.sin(g.busA)*4.4;b.position.z=Math.cos(g.busA)*4.4;b.rotation.y=g.busA+Math.PI/2;}const sp=zoneBy.family.group.userData.spin;if(sp)sp.rotation.y=s*0.8;foam.material.opacity=0.4+0.15*Math.sin(s*1.3);}
   {const nt=SKY.cur.night||0;if(nt>.3)BRIDGE_LIGHT.color.setHSL((s*.04)%1,.85,.45+.2*nt);else BRIDGE_LIGHT.color.setHex(0xd5dbe2);}
   if(!reduce){seaU.value=s;stepDolphins(dt);stepJumpFish(dt);stepCats(dt,s);}
-  {const under=camera.position.y<SEA_Y-.05;if(under!==wasUnder){wasUnder=under;scene.fog=under?waterFog:airFog;renderer.setClearColor(under?waterFog.color:0x000000,under?1:0);eco.visible=under;sndUnder(under);}if(under)stepEco(reduce?0:s);}
+  {const under=camera.position.y<SEA_Y-.05;if(under!==wasUnder){wasUnder=under;scene.fog=under?waterFog:airFog;renderer.setClearColor(under?waterFog.color:0x000000,under?1:0);eco.visible=under;sndUnder(under);if(REALON)REAL.under(under);}if(under)stepEco(reduce?0:s);}
   updateNpcs(dt,s);animHaeon(player,dt,s);NPCS.forEach(n=>animHaeon(n.h,dt,s));walkers.forEach(w=>animHaeon(w.h,dt,s));
   if(skyDome.visible)skyDome.position.copy(camera.position);
-  renderer.render(scene,camera);updatePins();
+  if(REALON)REAL.render();else renderer.render(scene,camera);updatePins();
   if(walking||INTRO.on){requestRender();return;}
   const now=performance.now();
   if(moving||dragging||now<idleUntil){requestRender();return;}
@@ -1527,7 +1529,7 @@ function frame(t){
   if(!reduce&&!document.hidden&&$("list").hidden)requestRender();
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)requestRender();});
-addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(focus<0&&!walking&&!INTRO.on&&atOverview){Object.assign(goal,overGoal());}startTween();});
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(REALON)REAL.resize();if(focus<0&&!walking&&!INTRO.on&&atOverview){Object.assign(goal,overGoal());}startTween();});
 
 /* ---------- daily news for the banners ---------- */
 function applyNews(){banners.forEach((m,k)=>{const old=m.material.map;m.material.map=bannerTex((NEWS.items||[])[k],k);m.material.needsUpdate=true;if(old)old.dispose();});if(focus===HALL_I)fillHallCard();requestRender();}
